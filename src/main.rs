@@ -32,7 +32,10 @@ fn read_last_ip() -> Option<String> {
 
 /// Write the current IP to the state file.
 fn write_current_ip(ip: &str) {
-    let _ = fs::write(state_file(), ip);
+    if let Err(e) = fs::write(state_file(), ip) {
+        eprintln!("Failed to write current IP");
+        eprintln!("{e}");
+    }
 }
 
 /// Retrieve the current public IP using the external service.
@@ -54,6 +57,14 @@ fn fetch_current_ip() -> Option<String> {
 /// URL that we want to link to when the IP changes.
 const OPENDNS_SETTINGS_URL: &str = "https://dashboard.opendns.com/settings";
 
+/// Open the OpenDNS settings page in the browser
+fn open_settings_page() {
+    if let Err(e) = open::that(OPENDNS_SETTINGS_URL) {
+        eprintln!("Failed to open OpenDNS settings page");
+        eprintln!("{e}");
+    }
+}
+
 fn main() {
     // Run the loop in a background thread so the process can be started
     // from a systemd user service without blocking systemd.
@@ -67,17 +78,10 @@ fn main() {
                         if prev != current_ip {
                             // IP changed, notify the user
                             eprintln!("IP changed from previous: {prev}");
-                            notify_ip_changed(
-                                &prev,
-                                &current_ip,
-                                || {
-                                    let _ = open::that(OPENDNS_SETTINGS_URL);
-                                },
-                                || {
-                                    // Store the newest value for the next iteration
-                                    write_current_ip(&current_ip);
-                                },
-                            );
+                            notify_ip_changed(&prev, &current_ip, open_settings_page, || {
+                                // Store the newest value for the next iteration
+                                write_current_ip(&current_ip);
+                            });
                         }
                     } else {
                         eprintln!("No previous IP stored. Writing to disk");

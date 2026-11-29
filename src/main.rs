@@ -12,7 +12,7 @@ use notification::notify_ip_changed;
 
 #[derive(Subcommand)]
 enum Command {
-    /// Watch the device's external IP and notify on change
+    /// Watch the device's external IP and notify on change (default)
     Watch,
     /// Store the given IP as the new current IP
     Store { ip_address: Ipv4Addr },
@@ -23,7 +23,7 @@ enum Command {
 #[derive(Parser)]
 struct Cli {
     #[command(subcommand)]
-    command: Command,
+    command: Option<Command>,
 }
 
 /// URL that returns the public IP as plain text.
@@ -127,7 +127,7 @@ fn watch() {
 fn main() {
     use Command::*;
     let cli = Cli::parse();
-    match cli.command {
+    match cli.command.unwrap_or(Watch) {
         Watch => watch(),
         Store { ip_address } => write_current_ip(ip_address),
         OpenSettingsPage => open_settings_page(),

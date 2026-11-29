@@ -1,4 +1,5 @@
 use std::fs;
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
@@ -24,22 +25,22 @@ fn state_file() -> PathBuf {
 }
 
 /// Read the previously stored IP (if any).
-fn read_last_ip() -> Option<String> {
+fn read_last_ip() -> Option<Ipv4Addr> {
     fs::read_to_string(state_file())
         .ok()
-        .map(|s| s.trim().to_owned())
+        .and_then(|s| s.trim().parse().ok())
 }
 
 /// Write the current IP to the state file.
-fn write_current_ip(ip: &str) {
-    if let Err(e) = fs::write(state_file(), ip) {
+fn write_current_ip(ip: Ipv4Addr) {
+    if let Err(e) = fs::write(state_file(), ip.to_string()) {
         eprintln!("Failed to write current IP");
         eprintln!("{e}");
     }
 }
 
 /// Retrieve the current public IP using the external service.
-fn fetch_current_ip() -> Option<String> {
+fn fetch_current_ip() -> Option<Ipv4Addr> {
     let resp = match reqwest::blocking::get(IP_API) {
         Err(e) => {
             eprintln!("{e}");
@@ -48,7 +49,7 @@ fn fetch_current_ip() -> Option<String> {
         Ok(resp) => resp,
     };
     if resp.status().is_success() {
-        resp.text().ok().map(|t| t.trim().to_owned())
+        resp.text().ok().and_then(|t| t.trim().parse().ok())
     } else {
         None
     }
@@ -78,14 +79,19 @@ fn main() {
                         if prev != current_ip {
                             // IP changed, notify the user
                             eprintln!("IP changed from previous: {prev}");
-                            notify_ip_changed(&prev, &current_ip, open_settings_page, || {
-                                // Store the newest value for the next iteration
-                                write_current_ip(&current_ip);
-                            });
+                            notify_ip_changed(
+                                &prev.to_string(),
+                                &current_ip.to_string(),
+                                open_settings_page,
+                                || {
+                                    // Store the newest value for the next iteration
+                                    write_current_ip(current_ip);
+                                },
+                            );
                         }
                     } else {
                         eprintln!("No previous IP stored. Writing to disk");
-                        write_current_ip(&current_ip);
+                        write_current_ip(current_ip);
                     }
                 },
             }

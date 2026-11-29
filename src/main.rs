@@ -4,9 +4,27 @@ use std::path::PathBuf;
 use std::thread;
 use std::time::Duration;
 
+use clap::{Parser, Subcommand};
+
 mod notification;
 
 use notification::notify_ip_changed;
+
+#[derive(Subcommand)]
+enum Command {
+    /// Watch the device's external IP and notify on change
+    Watch,
+    /// Store the given IP as the new current IP
+    Store { ip_address: Ipv4Addr },
+    /// Open the OpenDNS settings page in your browser
+    OpenSettingsPage,
+}
+
+#[derive(Parser)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
 
 /// URL that returns the public IP as plain text.
 const IP_API: &str = "https://api.ipify.org?format=text";
@@ -66,7 +84,7 @@ fn open_settings_page() {
     }
 }
 
-fn main() {
+fn watch() {
     // Run the loop in a background thread so the process can be started
     // from a systemd user service without blocking systemd.
     thread::spawn(|| {
@@ -103,5 +121,15 @@ fn main() {
     // Keep the process alive
     loop {
         thread::park();
+    }
+}
+
+fn main() {
+    use Command::*;
+    let cli = Cli::parse();
+    match cli.command {
+        Watch => watch(),
+        Store { ip_address } => write_current_ip(ip_address),
+        OpenSettingsPage => open_settings_page(),
     }
 }
